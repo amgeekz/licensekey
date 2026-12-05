@@ -1,13 +1,11 @@
 import { db, admin } from "../../lib/firebaseAdmin.js";
+import { applyCommon, isValidLicenseKey, isValidProduct } from "../../lib/security.js";
+import { getPlan } from "../../lib/plans.js";
+
+const PRODUCTS = ["digiflazz", "whatsapp", "telegram"];
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Key');
-  
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  if (applyCommon(req, res, "POST, OPTIONS")) return;
 
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, message: "Method not allowed" });
@@ -16,12 +14,11 @@ export default async function handler(req, res) {
   try {
     const { licenseKey, deviceId, deviceName, product = "digiflazz" } = req.body || {};
 
-    if (!licenseKey || !deviceId) {
+    if (!isValidLicenseKey(licenseKey) || !deviceId) {
       return res.status(400).json({ ok: false, message: "licenseKey / deviceId kosong" });
     }
 
-    const validProducts = ["digiflazz", "whatsapp", "telegram"];
-    if (!validProducts.includes(product)) {
+    if (!isValidProduct(product)) {
       return res.status(400).json({ ok: false, message: "Product tidak valid" });
     }
 
@@ -33,15 +30,42 @@ export default async function handler(req, res) {
     }
 
     const lic = snap.data();
-    
+
     if (lic.status === "disabled") {
       return res.status(403).json({ ok: false, message: "License dinonaktifkan" });
+    }
+
+    const expiresAt = lic.expiresAt && typeof lic.expiresAt.toDate === "function"
+      ? lic.expiresAt.toDate()
+      : null;
+
+    if (expiresAt && expiresAt.getTime() < Date.now()) {
+      return res.status(403).json({
+        ok: false,
+        message: "License sudah expired",
+        expired: true
+      });
     }
 
     const productData = lic.products?.[product] || {};
     const now = admin.firestore.FieldValue.serverTimestamp();
 
     if (!productData.deviceId) {
+      const plan = lic.plan ? getPlan(lic.plan) : null;
+      if (plan && plan.maxProducts) {
+        const activeCount = PRODUCTS.filter(
+          p => lic.products?.[p]?.deviceId
+        ).length;
+
+        if (activeCount >= plan.maxProducts) {
+          return res.status(403).json({
+            ok: false,
+            message: `Batas plan ${lic.plan} tercapai (maksimal ${plan.maxProducts} produk).`,
+            planLimited: true
+          });
+        }
+      }
+
       await docRef.update({
         [`products.${product}`]: {
           status: "active",
@@ -53,8 +77,9 @@ export default async function handler(req, res) {
         status: "active",
         lastCheckin: now
       });
-      return res.json({ 
-        ok: true, 
+
+      return res.json({
+        ok: true,
         message: `Aktivasi ${product} berhasil`,
         product: product
       });
@@ -66,8 +91,9 @@ export default async function handler(req, res) {
         [`products.${product}.status`]: "active",
         lastCheckin: now
       });
-      return res.json({ 
-        ok: true, 
+
+      return res.json({
+        ok: true,
         message: `Device ${product} sama, diizinkan`,
         product: product
       });

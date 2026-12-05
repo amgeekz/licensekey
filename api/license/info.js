@@ -1,13 +1,15 @@
 import { db } from "../../lib/firebaseAdmin.js";
+import { applyCommon, isValidLicenseKey } from "../../lib/security.js";
+
+function toDate(value) {
+  if (!value) return null;
+  if (typeof value.toDate === "function") return value.toDate();
+  const date = new Date(value);
+  return isNaN(date.getTime()) ? null : date;
+}
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Key');
-  
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  if (applyCommon(req, res, "GET, OPTIONS")) return;
 
   if (req.method !== "GET") {
     return res.status(405).json({ ok: false, message: "Method not allowed" });
@@ -16,8 +18,8 @@ export default async function handler(req, res) {
   try {
     const { licenseKey } = req.query;
 
-    if (!licenseKey) {
-      return res.status(400).json({ ok: false, message: "licenseKey kosong" });
+    if (!isValidLicenseKey(licenseKey)) {
+      return res.status(400).json({ ok: false, message: "licenseKey kosong / tidak valid" });
     }
 
     const docRef = db.collection("licenses").doc(licenseKey);
@@ -28,9 +30,9 @@ export default async function handler(req, res) {
     }
 
     const lic = snap.data();
-    
+
     let products = lic.products || {};
-    
+
     if (!lic.products && lic.deviceId) {
       products = {
         digiflazz: {
@@ -43,20 +45,23 @@ export default async function handler(req, res) {
         whatsapp: { status: "unused" },
         telegram: { status: "unused" }
       };
-      
+
       try {
-        await docRef.update({
-          products: products
-        });
-        console.log("Updated legacy license to multi-product format:", licenseKey);
+        await docRef.update({ products: products });
       } catch (updateError) {
-        console.log("Could not update legacy format:", updateError.message);
+        console.error("Legacy migration failed:", updateError.message);
       }
     }
-    
+
     if (!products.digiflazz) products.digiflazz = { status: "unused" };
     if (!products.whatsapp) products.whatsapp = { status: "unused" };
     if (!products.telegram) products.telegram = { status: "unused" };
+
+    const expiresAt = toDate(lic.expiresAt);
+    const expired = expiresAt ? expiresAt.getTime() < Date.now() : false;
+    const daysRemaining = expiresAt
+      ? Math.ceil((expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+      : null;
 
     return res.json({
       ok: true,
@@ -64,9 +69,13 @@ export default async function handler(req, res) {
         licenseKey: lic.licenseKey,
         ownerEmail: lic.ownerEmail || null,
         status: lic.status || "unknown",
+        plan: lic.plan || null,
+        expiresAt: expiresAt ? expiresAt.toISOString() : null,
+        expired,
+        daysRemaining,
         products: products,
-        firstActivated: lic.firstActivated ? lic.firstActivated.toDate() : null,
-        lastCheckin: lic.lastCheckin ? lic.lastCheckin.toDate() : null
+        firstActivated: toDate(lic.firstActivated),
+        lastCheckin: toDate(lic.lastCheckin)
       }
     });
   } catch (err) {
