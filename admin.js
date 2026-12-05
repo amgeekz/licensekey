@@ -16,29 +16,24 @@ function clearAdminToken() {
 async function apiFetch(path, options = {}) {
   const headers = options.headers || {};
   headers["Content-Type"] = "application/json";
-  
+
   const token = getAdminToken();
   if (token) headers["X-Admin-Token"] = token;
 
-  try {
-    const res = await fetch(API_BASE + path, {
-      method: options.method || "GET",
-      headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
-    });
+  const res = await fetch(API_BASE + path, {
+    method: options.method || "GET",
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
 
-    if (res.status === 401) {
-      clearAdminToken();
-      showLoginPanel();
-      throw new Error('Session expired');
-    }
-
-    const data = await res.json().catch(() => ({}));
-    return { status: res.status, data };
-  } catch (error) {
-    console.error("API Fetch error:", error);
-    throw error;
+  if (res.status === 401) {
+    clearAdminToken();
+    showLoginPanel();
+    throw new Error("Session expired");
   }
+
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
 }
 
 function showAdminPanel() {
@@ -58,7 +53,6 @@ function showLoginPanel() {
 }
 
 function logout() {
-  console.log('Logout function called');
   clearAdminToken();
   showLoginPanel();
   $("admin-pass").value = "";
@@ -73,16 +67,16 @@ async function tryLogin() {
   }
 
   try {
-    const response = await fetch(API_BASE + '/api/admin/login', {
-      method: 'POST',
+    const response = await fetch(API_BASE + "/api/admin/login", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'X-Admin-Key': pass
+        "Content-Type": "application/json",
+        "X-Admin-Key": pass
       }
     });
 
     const data = await response.json();
-    
+
     if (!data.ok) {
       $("login-msg").textContent = data.message || "Login gagal";
       return;
@@ -92,9 +86,8 @@ async function tryLogin() {
     $("login-msg").textContent = "";
     showAdminPanel();
     loadLicenses();
-    
+
   } catch (error) {
-    console.error("Login error:", error);
     $("login-msg").textContent = "Error: " + error.message;
   }
 }
@@ -102,35 +95,36 @@ async function tryLogin() {
 function renderLicenses(items) {
   const tbody = $("tbl-body");
   tbody.innerHTML = "";
+
   items.forEach(it => {
     const tr = document.createElement("tr");
     tr.style.cursor = "pointer";
-    
+
     const deviceInfo = [];
-    
+
     if (it.products) {
       if (it.products.digiflazz?.deviceId) {
         const digiflazz = it.products.digiflazz;
-        deviceInfo.push(`🔧 Digiflazz: ${digiflazz.deviceName || ''}<br><span class="small">${digiflazz.deviceId}</span>`);
+        deviceInfo.push(`Digiflazz: ${digiflazz.deviceName || ""}<br><span class="small">${digiflazz.deviceId}</span>`);
       }
-      
+
       if (it.products.whatsapp?.deviceId) {
         const whatsapp = it.products.whatsapp;
-        deviceInfo.push(`💬 WhatsApp: ${whatsapp.deviceName || ''}<br><span class="small">${whatsapp.deviceId}</span>`);
+        deviceInfo.push(`WhatsApp: ${whatsapp.deviceName || ""}<br><span class="small">${whatsapp.deviceId}</span>`);
       }
-      
+
       if (it.products.telegram?.deviceId) {
         const telegram = it.products.telegram;
-        deviceInfo.push(`📱 Telegram: ${telegram.deviceName || ''}<br><span class="small">${telegram.deviceId}</span>`);
+        deviceInfo.push(`Telegram: ${telegram.deviceName || ""}<br><span class="small">${telegram.deviceId}</span>`);
       }
     }
-    
+
     if (deviceInfo.length === 0 && it.deviceId) {
-      deviceInfo.push(`🔧 Digiflazz: ${it.deviceName || ''}<br><span class="small">${it.deviceId}</span>`);
+      deviceInfo.push(`Digiflazz: ${it.deviceName || ""}<br><span class="small">${it.deviceId}</span>`);
     }
-    
-    const deviceDisplay = deviceInfo.length > 0 
-      ? deviceInfo.join('<br><br>')
+
+    const deviceDisplay = deviceInfo.length > 0
+      ? deviceInfo.join("<br><br>")
       : "<span class='small'>-</span>";
 
     const firstActivated = it.firstActivated || (it.products?.digiflazz?.firstActivated);
@@ -146,22 +140,23 @@ function renderLicenses(items) {
         <span class="small">Last: ${lastCheckin ? new Date(lastCheckin).toLocaleString("id-ID") : "-"}</span>
       </td>
     `;
-    
+
     tr.addEventListener("click", () => {
       $("f-licenseKey").value = it.licenseKey;
       $("f-ownerEmail").value = it.ownerEmail || "";
       $("f-status").value = it.status || "unused";
       $("admin-msg").textContent = "License dimuat ke form. Edit lalu klik Simpan / Update.";
     });
+
     tbody.appendChild(tr);
   });
 }
 
 function updateStats(items) {
   const total = items.length;
-  const active = items.filter(item => item.status === 'active').length;
-  const unused = items.filter(item => item.status === 'unused').length;
-  
+  const active = items.filter(item => item.status === "active").length;
+  const unused = items.filter(item => item.status === "unused").length;
+
   $("total-licenses").textContent = total;
   $("active-licenses").textContent = active;
   $("unused-licenses").textContent = unused;
@@ -169,21 +164,20 @@ function updateStats(items) {
 
 async function loadLicenses() {
   $("admin-msg").textContent = "Memuat daftar license...";
-  
+
   try {
     const { status, data } = await apiFetch("/api/admin/licenses-list");
-    
+
     if (!data.ok || status !== 200) {
       $("admin-msg").textContent = "Gagal load license: " + (data.message || "Unknown error");
       return;
     }
-    
+
     $("admin-msg").textContent = "";
     const items = data.items || [];
     renderLicenses(items);
     updateStats(items);
   } catch (error) {
-    console.error('Load licenses error:', error);
     $("admin-msg").textContent = "Error loading licenses: " + error.message;
   }
 }
@@ -199,7 +193,7 @@ async function saveLicense() {
   }
 
   $("admin-msg").textContent = "Menyimpan license...";
-  
+
   try {
     const { status: st, data } = await apiFetch("/api/admin/license-save", {
       method: "POST",
@@ -214,7 +208,6 @@ async function saveLicense() {
     $("admin-msg").textContent = "License tersimpan.";
     loadLicenses();
   } catch (error) {
-    console.error('Save license error:', error);
     $("admin-msg").textContent = "Error saving license: " + error.message;
   }
 }
@@ -225,11 +218,11 @@ async function deleteLicense() {
     $("admin-msg").textContent = "Isi license key yang mau dihapus.";
     return;
   }
-  
+
   if (!confirm("Yakin hapus license: " + licenseKey + " ?")) return;
 
   $("admin-msg").textContent = "Menghapus license...";
-  
+
   try {
     const { status: st, data } = await apiFetch("/api/admin/license-delete", {
       method: "POST",
@@ -247,7 +240,6 @@ async function deleteLicense() {
     $("f-status").value = "unused";
     loadLicenses();
   } catch (error) {
-    console.error('Delete license error:', error);
     $("admin-msg").textContent = "Error deleting license: " + error.message;
   }
 }
@@ -260,8 +252,6 @@ function clearForm() {
 }
 
 function initEventListeners() {
-  console.log('Initializing event listeners...');
-  
   const btnLogin = $("btn-login");
   const btnLogout = $("btn-logout");
   const btnSave = $("btn-save");
@@ -269,15 +259,8 @@ function initEventListeners() {
   const btnClear = $("btn-clear");
   const adminPass = $("admin-pass");
 
-  if (btnLogin) {
-    btnLogin.addEventListener("click", tryLogin);
-    console.log('Login button listener added');
-  }
-
-  if (btnLogout) {
-    btnLogout.addEventListener("click", logout);
-    console.log('Logout button listener added');
-  }
+  if (btnLogin) btnLogin.addEventListener("click", tryLogin);
+  if (btnLogout) btnLogout.addEventListener("click", logout);
 
   if (adminPass) {
     adminPass.addEventListener("keydown", e => {
@@ -292,8 +275,7 @@ function initEventListeners() {
 
 function checkAuthStatus() {
   const token = getAdminToken();
-  console.log('Auth check - Token exists:', !!token);
-  
+
   if (token) {
     showAdminPanel();
     loadLicenses();
@@ -303,14 +285,6 @@ function checkAuthStatus() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  console.log('DOM fully loaded');
   initEventListeners();
   checkAuthStatus();
-});
-
-window.addEventListener('click', (e) => {
-  if (e.target.id === 'btn-logout') {
-    console.log('Logout button clicked via window listener');
-    logout();
-  }
 });

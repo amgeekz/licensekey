@@ -12,20 +12,20 @@ function formatDate(d) {
 function renderProductStatus(productId, productData) {
   const element = document.getElementById(`product-${productId}`);
   const releaseButton = document.getElementById(`btn-release-${productId}`);
-  
+
   if (!element) return;
-  
+
   if (!productData || productData.status === "unused") {
-    element.textContent = "❌ Belum diaktivasi";
+    element.textContent = "Belum diaktivasi";
     element.className = "info-value status-other";
     if (releaseButton) releaseButton.style.display = "none";
   } else if (productData.status === "active") {
     const deviceName = productData.deviceName || "Unknown Device";
-    element.textContent = `✅ Aktif (${deviceName})`;
+    element.textContent = `Aktif - ${deviceName}`;
     element.className = "info-value status-active";
     if (releaseButton) releaseButton.style.display = "inline-flex";
   } else {
-    element.textContent = "⛔ Dinonaktifkan";
+    element.textContent = "Dinonaktifkan";
     element.className = "info-value status-other";
     if (releaseButton) releaseButton.style.display = "none";
   }
@@ -34,7 +34,7 @@ function renderProductStatus(productId, productData) {
 function setMsg(text, type = "info") {
   const msg = $("msg");
   if (!msg) return;
-  
+
   msg.textContent = text || "";
   msg.className = "message";
   if (type === "error") {
@@ -53,7 +53,7 @@ async function releaseDevice(licenseKey, product) {
     const res = await fetch(`${API_BASE}/api/license/release`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ 
+      body: JSON.stringify({
         licenseKey: licenseKey,
         product: product
       })
@@ -70,16 +70,14 @@ async function releaseDevice(licenseKey, product) {
       return;
     }
 
-    setMsg(`✅ ${data.message}`, "success");
-    
-    // Refresh license info setelah release
+    setMsg(data.message, "success");
+
     setTimeout(() => {
       $("btn-check").click();
     }, 1500);
-    
+
   } catch (e) {
-    console.error("Release error:", e);
-    setMsg("❌ Gagal terhubung ke server.", "error");
+    setMsg("Gagal terhubung ke server.", "error");
   }
 }
 
@@ -93,7 +91,6 @@ window.addEventListener("DOMContentLoaded", () => {
   const lastEl = $("lic-last");
 
   if (!input || !btnCheck || !infoBox) {
-    console.error("Element not found");
     return;
   }
 
@@ -112,16 +109,12 @@ window.addEventListener("DOMContentLoaded", () => {
       const res = await fetch(
         `${API_BASE}/api/license/info?licenseKey=${encodeURIComponent(key)}`
       );
-      
+
       if (!res.ok) {
         throw new Error(`HTTP error! status: ${res.status}`);
       }
-      
-      const data = await res.json();
 
-      console.log("Full API Response:", data);
-      console.log("License Data:", data.license);
-      console.log("Products Data:", data.license?.products);
+      const data = await res.json();
 
       if (!data.ok) {
         setMsg(data.message || "License tidak ditemukan / invalid.", "error");
@@ -138,13 +131,11 @@ window.addEventListener("DOMContentLoaded", () => {
       );
 
       const products = lic.products || {};
-      console.log("Digiflazz Product:", products.digiflazz);
-      
+
       renderProductStatus("digiflazz", products.digiflazz);
       renderProductStatus("whatsapp", products.whatsapp);
       renderProductStatus("telegram", products.telegram);
 
-      // Setup release buttons untuk masing-masing product
       const releaseDigiflazz = $("btn-release-digiflazz");
       const releaseWhatsapp = $("btn-release-whatsapp");
       const releaseTelegram = $("btn-release-telegram");
@@ -165,54 +156,53 @@ window.addEventListener("DOMContentLoaded", () => {
       infoBox.style.display = "block";
       setMsg("");
     } catch (e) {
-      console.error("Fetch error:", e);
       setMsg("Gagal terhubung ke server.", "error");
     }
   });
 
-  // Button release lama (untuk backward compatibility)
-  btnRelease.addEventListener("click", async () => {
-    const key = input.value.trim();
-    if (!key) {
-      setMsg("Masukkan license key dulu.", "error");
-      return;
-    }
-
-    if (!confirm("Yakin ingin melepaskan device Digiflazz dari license ini?")) return;
-
-    setMsg("Memproses pelepasan device Digiflazz...");
-
-    try {
-      const res = await fetch(`${API_BASE}/api/license/release`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          licenseKey: key,
-          product: "digiflazz"
-        })
-      });
-
-      if (!res.ok) {
-        throw new Error(`HTTP error! status: ${res.status}`);
-      }
-
-      const data = await res.json();
-
-      if (!data.ok) {
-        setMsg(data.message || "Gagal melepaskan device.", "error");
+  if (btnRelease) {
+    btnRelease.addEventListener("click", async () => {
+      const key = input.value.trim();
+      if (!key) {
+        setMsg("Masukkan license key dulu.", "error");
         return;
       }
 
-      setMsg("Device berhasil dilepas. License dapat digunakan di perangkat lain.", "success");
-      infoBox.style.display = "none";
-      
-      input.value = "";
-    } catch (e) {
-      console.error("Release error:", e);
-      setMsg("Gagal terhubung ke server.", "error");
-    }
-  });
-  
+      if (!confirm("Yakin ingin melepaskan device Digiflazz dari license ini?")) return;
+
+      setMsg("Memproses pelepasan device Digiflazz...");
+
+      try {
+        const res = await fetch(`${API_BASE}/api/license/release`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            licenseKey: key,
+            product: "digiflazz"
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+
+        const data = await res.json();
+
+        if (!data.ok) {
+          setMsg(data.message || "Gagal melepaskan device.", "error");
+          return;
+        }
+
+        setMsg("Device berhasil dilepas. License dapat digunakan di perangkat lain.", "success");
+        infoBox.style.display = "none";
+
+        input.value = "";
+      } catch (e) {
+        setMsg("Gagal terhubung ke server.", "error");
+      }
+    });
+  }
+
   const params = new URLSearchParams(location.search);
   const lk = params.get("license");
   if (lk) {
