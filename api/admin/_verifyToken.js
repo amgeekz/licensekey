@@ -1,17 +1,24 @@
-import jwt from 'jsonwebtoken';
+import jwt from "jsonwebtoken";
 
 export default function verifyToken(req, res, next) {
-  const token = req.headers['x-admin-token'] || '';
-  
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    return res.status(500).json({ ok: false, message: "Server misconfigured" });
+  }
+
+  const token = req.headers["x-admin-token"] || "";
   if (!token) {
-    return res.status(401).json({ ok: false, message: 'Token required' });
+    return res.status(401).json({ ok: false, message: "Token required" });
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, secret);
+    if (decoded.role !== "admin") {
+      return res.status(401).json({ ok: false, message: "Invalid token role" });
+    }
     req.admin = decoded;
-    next();
+    return next();
   } catch (error) {
-    return res.status(401).json({ ok: false, message: 'Invalid or expired token' });
+    return res.status(401).json({ ok: false, message: "Invalid or expired token" });
   }
 }
