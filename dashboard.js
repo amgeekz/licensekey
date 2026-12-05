@@ -87,6 +87,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const btnRelease = $("btn-release");
   const infoBox = $("lic-info");
   const statusEl = $("lic-status");
+  const planEl = $("lic-plan");
+  const expiryEl = $("lic-expiry");
   const firstEl = $("lic-first");
   const lastEl = $("lic-last");
 
@@ -129,6 +131,28 @@ window.addEventListener("DOMContentLoaded", () => {
         lic.status === "unused" ? "status-unused" :
         "status-other"
       );
+
+      if (planEl) {
+        planEl.textContent = lic.plan ? lic.plan : "Tanpa plan";
+        planEl.className = "info-value";
+      }
+
+      if (expiryEl) {
+        if (lic.expiresAt) {
+          const expiryDate = new Date(lic.expiresAt).toLocaleDateString("id-ID");
+          if (lic.expired) {
+            expiryEl.textContent = "Expired";
+            expiryEl.className = "info-value status-other";
+          } else {
+            const days = typeof lic.daysRemaining === "number" ? ` (${lic.daysRemaining} hari)` : "";
+            expiryEl.textContent = `${expiryDate}${days}`;
+            expiryEl.className = "info-value status-active";
+          }
+        } else {
+          expiryEl.textContent = "Tanpa expiry";
+          expiryEl.className = "info-value";
+        }
+      }
 
       const products = lic.products || {};
 

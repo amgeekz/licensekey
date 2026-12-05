@@ -5,8 +5,10 @@
   <title>Geekz License Panel</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="/styles.css" />
+  <script src="/theme.js"></script>
 </head>
 <body class="page-auth">
+  <button id="theme-toggle" class="theme-toggle" type="button">Light</button>
   <main class="card">
     <header class="header">
       <div class="logo" aria-hidden="true">
@@ -41,6 +43,15 @@
         <div class="info-item">
           <span class="info-label">Status License</span>
           <span class="info-value" id="lic-status">-</span>
+        </div>
+
+        <div class="info-item">
+          <span class="info-label">Plan</span>
+          <span class="info-value" id="lic-plan">-</span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">Masa Berlaku</span>
+          <span class="info-value" id="lic-expiry">-</span>
         </div>
 
         <div class="info-item">

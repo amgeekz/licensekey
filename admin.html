@@ -5,8 +5,10 @@
   <title>Geekz License Owner Panel</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="stylesheet" href="/styles.css" />
+  <script src="/theme.js"></script>
 </head>
 <body class="page-admin">
+  <button id="theme-toggle" class="theme-toggle" type="button">Light</button>
   <div class="container">
     <div class="admin-header" id="admin-header" style="display: none;">
       <div class="header-content">
@@ -96,6 +98,23 @@
         </select>
       </div>
 
+      <div class="bulk-grid">
+        <div class="form-group">
+          <label class="field-label" for="f-plan">Plan</label>
+          <select id="f-plan">
+            <option value="">Tanpa plan (unlimited)</option>
+            <option value="trial">Trial (1 produk)</option>
+            <option value="basic">Basic (1 produk)</option>
+            <option value="pro">Pro (3 produk)</option>
+            <option value="enterprise">Enterprise (3 produk)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="f-expiry">Berlaku Sampai (opsional)</label>
+          <input id="f-expiry" type="datetime-local" />
+        </div>
+      </div>
+
       <div class="flex justify-end flex-wrap">
         <button id="btn-clear" class="btn btn-ghost">Clear Form</button>
         <button id="btn-save" class="btn btn-primary">Simpan / Update</button>
@@ -103,6 +122,54 @@
       </div>
 
       <div id="admin-msg" class="message"></div>
+    </div>
+
+    <div class="card" id="bulk-card" style="display: none;">
+      <h2 class="card-title">Bulk Generate License</h2>
+      <p class="card-subtitle">Buat banyak license sekaligus dengan format otomatis.</p>
+
+      <div class="bulk-grid">
+        <div class="form-group">
+          <label class="field-label" for="f-bulk-count">Jumlah (1 - 500)</label>
+          <input id="f-bulk-count" type="number" min="1" max="500" value="10" />
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="f-bulk-prefix">Prefix</label>
+          <input id="f-bulk-prefix" class="input-mono" value="GEEKZ" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="f-bulk-plan">Plan</label>
+          <select id="f-bulk-plan">
+            <option value="">Tanpa plan</option>
+            <option value="trial">Trial</option>
+            <option value="basic">Basic</option>
+            <option value="pro">Pro</option>
+            <option value="enterprise">Enterprise</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="f-bulk-days">Masa Aktif (hari)</label>
+          <input id="f-bulk-days" type="number" min="0" value="0" placeholder="0 = tanpa expiry" />
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="f-bulk-email">Email Pemilik (opsional)</label>
+          <input id="f-bulk-email" type="email" placeholder="nama@email.com" autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="flex justify-end flex-wrap">
+        <button id="btn-bulk-generate" class="btn btn-primary">Generate License</button>
+      </div>
+
+      <div id="bulk-msg" class="message"></div>
+
+      <div id="bulk-result" class="bulk-result">
+        <div class="bulk-result-head">
+          <span class="small">License yang dibuat</span>
+          <button id="btn-bulk-copy" class="btn btn-ghost btn-sm">Copy Semua</button>
+        </div>
+        <div id="bulk-keys" class="bulk-keys"></div>
+      </div>
     </div>
 
     <div class="card" id="list-card" style="display: none;">
@@ -116,13 +183,14 @@
               <th>License Key</th>
               <th>Pemilik</th>
               <th>Status</th>
+              <th>Plan / Expiry</th>
               <th>Device</th>
               <th>Timeline</th>
             </tr>
           </thead>
           <tbody id="tbl-body">
             <tr>
-              <td colspan="5" class="text-center" style="padding: 40px;">
+              <td colspan="6" class="text-center" style="padding: 40px;">
                 <div class="small">Memuat data license...</div>
               </td>
             </tr>

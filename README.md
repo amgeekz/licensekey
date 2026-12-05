@@ -2,18 +2,22 @@
 
 Sistem manajemen license key untuk produk **Digiflazz Extension**, **WhatsApp Bot**, dan **Telegram Bot**. Terdiri dari halaman publik untuk pengecekan license, panel owner untuk mengelola license, dan REST API serverless (Vercel) dengan database Firebase Firestore.
 
-> Versi ini hanya mengubah tampilan (monochrome hitam-putih, modern & elegant) dan merapikan kode frontend. **Endpoint, payload, dan perilaku API tidak diubah**, sehingga integrasi pengguna yang sudah berjalan tetap aman.
+> **Kompatibilitas:** endpoint, format request, dan field respons lama tetap dipertahankan. Fitur baru (plan, expiry, bulk generate, keamanan) bersifat **aditif**. License lama tanpa `plan`/`expiresAt` tetap berjalan seperti biasa, sehingga program yang sudah terintegrasi tidak perlu diubah.
 
 ---
 
 ## Fitur
 
-- Cek status license key beserta status tiap produk (Digiflazz, WhatsApp, Telegram).
+- Cek status license key beserta status tiap produk (Digiflazz, WhatsApp, Telegram), plan, dan masa berlaku.
 - Aktivasi license per produk dengan pengikatan ke satu device.
 - Pelepasan device per produk agar license bisa dipakai di perangkat lain.
-- Panel owner: login, daftar license, tambah/update, hapus, dan statistik ringkas.
+- Panel owner: login, daftar license, tambah/update, hapus, statistik ringkas.
+- **Tema terang/gelap** (monochrome) dengan pilihan tersimpan di browser.
+- **Plan** opsional dengan batas jumlah produk yang bisa diaktifkan.
+- **Expiry** opsional per license, ditegakkan saat aktivasi.
+- **Bulk generate** license sekaligus dari panel owner.
 - Dukungan format license lama (single device) yang otomatis dimigrasi ke format multi-produk.
-- Proteksi panel owner memakai JWT (masa berlaku 24 jam) dan rate limit login.
+- Proteksi panel owner memakai JWT (24 jam), rate limit login, dan dukungan password hash.
 
 ---
 
@@ -21,30 +25,36 @@ Sistem manajemen license key untuk produk **Digiflazz Extension**, **WhatsApp Bo
 
 ```
 SCLK/
-├── index.html              Halaman publik: cek status license & lepas device
-├── dashboard.js            Logika halaman publik (fetch info & release)
-├── admin.html              Halaman owner panel: login + kelola license
-├── admin.js                Logika owner panel (login, list, save, delete)
-├── styles.css              Stylesheet bersama (tema monochrome hitam-putih)
-├── package.json            Dependensi & script
-├── vercel.json             Konfigurasi CORS & rewrite untuk Vercel
-├── README.md               Dokumentasi ini
+├── index.html                  Halaman publik: cek status license & lepas device
+├── dashboard.js                Logika halaman publik (fetch info & release)
+├── admin.html                  Halaman owner panel: login, kelola & bulk license
+├── admin.js                    Logika owner panel
+├── styles.css                  Stylesheet bersama (tema gelap & terang)
+├── theme.js                    Pengatur tema (localStorage + prefers-color-scheme)
+├── package.json                Dependensi & script
+├── vercel.json                 Header keamanan & rewrite untuk Vercel
+├── README.md                   Dokumentasi ini
+├── scripts/
+│   └── hash-password.js        Generator hash password owner (scrypt)
 ├── lib/
-│   └── firebaseAdmin.js    Inisialisasi Firebase Admin SDK + Firestore
+│   ├── firebaseAdmin.js        Inisialisasi Firebase Admin SDK + Firestore
+│   ├── plans.js                Definisi plan & helper expiry
+│   └── security.js             CORS, header keamanan, validasi, timing-safe compare
 └── api/
-    ├── options.js          Handler preflight OPTIONS (CORS)
+    ├── options.js              Handler preflight OPTIONS (CORS)
     ├── admin/
-    │   ├── _checkAdmin.js  Validasi password owner
-    │   ├── _rateLimit.js   Rate limit percobaan login
-    │   ├── _verifyToken.js Verifikasi JWT pada request admin
-    │   ├── login.js        POST login owner -> token JWT
-    │   ├── license-save.js POST simpan / update license
-    │   ├── license-delete.js POST hapus license
-    │   └── licenses-list.js GET daftar seluruh license
+    │   ├── _checkAdmin.js      Validasi password owner (hash / plaintext)
+    │   ├── _rateLimit.js       Rate limit percobaan login
+    │   ├── _verifyToken.js     Verifikasi JWT pada request admin
+    │   ├── login.js            POST login owner -> token JWT
+    │   ├── license-save.js     POST simpan / update license (plan & expiry)
+    │   ├── license-delete.js   POST hapus license
+    │   ├── license-bulk-generate.js  POST generate license massal
+    │   └── licenses-list.js    GET daftar seluruh license
     └── license/
-        ├── activate.js     POST aktivasi license ke device
-        ├── info.js         GET info license
-        └── release.js      POST lepas device dari license
+        ├── activate.js         POST aktivasi license ke device
+        ├── info.js             GET info license
+        └── release.js          POST lepas device dari license
 ```
 
 ---
@@ -53,10 +63,11 @@ SCLK/
 
 1. **Pengguna** membuka `index.html`, memasukkan license key, lalu menekan **Cek License**.
 2. `dashboard.js` memanggil `GET /api/license/info?licenseKey=...`.
-3. API mengembalikan status license dan status tiap produk (`digiflazz`, `whatsapp`, `telegram`).
+3. API mengembalikan status license, status tiap produk, plan, dan info expiry.
 4. Jika device aktif, pengguna bisa melepas device lewat tombol **Lepaskan** -> `POST /api/license/release`.
 5. **Owner** membuka `admin.html`, login dengan password owner -> `POST /api/admin/login` (mengembalikan token JWT).
 6. Token disimpan di `localStorage` (`geekz_admin_token`) dan dikirim via header `X-Admin-Token` untuk operasi admin.
+7. Owner dapat membuat license massal melalui kartu **Bulk Generate License**.
 
 ---
 
@@ -79,10 +90,11 @@ Base URL yang dipakai frontend saat ini: `https://license.amgeekz.my.id/` (hardc
 |--------|----------|---------------|------------|
 | `POST` | `/api/admin/login` | Header `X-Admin-Key: <password>` | Login, mengembalikan `{ token }` |
 | `GET`  | `/api/admin/licenses-list` | Header `X-Admin-Token` | Daftar seluruh license |
-| `POST` | `/api/admin/license-save` | Header `X-Admin-Token`, body `{ licenseKey, ownerEmail, status }` | Simpan / update license |
+| `POST` | `/api/admin/license-save` | Header `X-Admin-Token`, body `{ licenseKey, ownerEmail, status, plan, expiresAt }` | Simpan / update license |
 | `POST` | `/api/admin/license-delete` | Header `X-Admin-Token`, body `{ licenseKey }` | Hapus license |
+| `POST` | `/api/admin/license-bulk-generate` | Header `X-Admin-Token`, body `{ count, prefix, ownerEmail, plan, durationDays, status }` | Generate license massal (maks 500) |
 
-Contoh respons `info`:
+Contoh respons `info` (field lama tetap ada, field baru ditambahkan):
 
 ```json
 {
@@ -91,6 +103,10 @@ Contoh respons `info`:
     "licenseKey": "GEEKZ-XXXX-XXXX",
     "ownerEmail": "nama@email.com",
     "status": "active",
+    "plan": "pro",
+    "expiresAt": "2026-12-31T00:00:00.000Z",
+    "expired": false,
+    "daysRemaining": 26,
     "products": {
       "digiflazz": { "status": "active", "deviceId": "abc", "deviceName": "PC-1" },
       "whatsapp": { "status": "unused" },
@@ -101,6 +117,22 @@ Contoh respons `info`:
   }
 }
 ```
+
+### Perilaku Expiry & Plan
+
+- License **tanpa** `expiresAt` dianggap berlaku selamanya (kompatibel dengan license lama).
+- Jika `expiresAt` sudah lewat, `POST /api/license/activate` mengembalikan `403` dengan `{ ok: false, expired: true }`. Endpoint `info` tetap mengembalikan `ok: true` disertai `expired: true` dan `daysRemaining`.
+- License **tanpa** `plan` tidak dibatasi jumlah produk (kompatibel dengan license lama).
+- Jika `plan` diisi, aktivasi produk baru dibatasi `maxProducts`:
+
+| Plan | Maks. produk | Rekomendasi durasi |
+|------|--------------|--------------------|
+| `trial` | 1 | 7 hari |
+| `basic` | 1 | 30 hari |
+| `pro` | 3 | 30 hari |
+| `enterprise` | 3 | 365 hari |
+
+> `durationDays` hanya dipakai saat **bulk generate**. Jika `durationDays` dihilangkan dan `plan` diisi, dipakai durasi default plan; jika `durationDays` bernilai `0`, license dibuat tanpa expiry. Untuk single license, expiry diatur manual lewat field `expiresAt`.
 
 ---
 
@@ -113,9 +145,13 @@ Koleksi: `licenses`, dengan ID dokumen = `licenseKey`.
 | `licenseKey` | string | Kunci license |
 | `ownerEmail` | string | Email pemilik (opsional) |
 | `status` | string | `unused` \| `active` \| `disabled` |
+| `plan` | string \| null | `trial` \| `basic` \| `pro` \| `enterprise` (opsional) |
+| `expiresAt` | timestamp \| null | Batas berlaku (opsional) |
 | `products` | map | Data per produk (lihat di bawah) |
 | `firstActivated` | timestamp | Aktivasi pertama |
 | `lastCheckin` | timestamp | Check-in terakhir |
+| `createdAt` | timestamp | Dibuat (bulk generate) |
+| `updatedAt` | timestamp | Diperbarui |
 | `deviceId`, `deviceName` | string | Field legacy (format lama) |
 
 Struktur `products.<produk>`:
@@ -139,8 +175,30 @@ Set di dashboard Vercel (Project Settings -> Environment Variables):
 | Variable | Wajib | Keterangan |
 |----------|-------|------------|
 | `FIREBASE_SERVICE_ACCOUNT` | Ya | JSON service account Firebase (satu baris) |
-| `OWNER_PASSWORD` | Ya | Password login owner panel |
+| `OWNER_PASSWORD` | Ya* | Password login owner (plaintext) |
+| `OWNER_PASSWORD_HASH` | Ya* | Hash password owner (scrypt). Jika diisi, menggantikan `OWNER_PASSWORD` |
 | `JWT_SECRET` | Ya | Secret untuk menandatangani token admin |
+| `ALLOWED_ORIGIN` | Tidak | Origin yang diizinkan, pisahkan koma. Default `*` (kompatibel) |
+
+\* Gunakan salah satu. Disarankan `OWNER_PASSWORD_HASH`.
+
+Membuat hash password:
+
+```bash
+node scripts/hash-password.js "passwordRahasia"
+# atau
+npm run hash-password -- "passwordRahasia"
+```
+
+Salin output `scrypt$...$...` ke `OWNER_PASSWORD_HASH`.
+
+### Catatan Keamanan
+
+- Perbandingan password memakai `crypto.timingSafeEqual` (anti timing attack).
+- Login dibatasi 10 percobaan per 15 menit per IP (in-memory, per instance).
+- CORS diatur per-endpoint melalui `ALLOWED_ORIGIN`; header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) dipasang lewat `vercel.json`.
+- Respons API memakai `Cache-Control: no-store`.
+- Validasi input: format license key, status, plan, product, dan tanggal expiry.
 
 ---
 
@@ -157,47 +215,45 @@ Deploy:
 vercel --prod
 ```
 
-Pastikan `styles.css`, `index.html`, dan `admin.html` berada di root project agar dapat diakses langsung.
+Pastikan `styles.css`, `theme.js`, `index.html`, dan `admin.html` berada di root project agar dapat diakses langsung.
 
 ---
 
 ## Perubahan pada Versi Ini
 
-- **Tema monochrome** hitam-putih yang elegant & modern untuk `index.html` dan `admin.html`.
-- **Stylesheet bersama** `styles.css` untuk menghilangkan duplikasi CSS inline.
-- **Perbaikan bug** di `dashboard.js`: elemen `btn-release` yang tidak ada tidak lagi menyebabkan error sehingga handler Enter dan auto-check `?license=` kembali berjalan normal.
+- **Tema terang & gelap**: `styles.css` memakai CSS variables; `theme.js` menyimpan pilihan dan mengikuti `prefers-color-scheme`.
+- **Plan & expiry**: field `plan` dan `expiresAt` pada license, penegakan saat aktivasi, serta info expiry di API.
+- **Bulk generate**: endpoint `/api/admin/license-bulk-generate` + kartu UI di owner panel.
+- **Keamanan**: dukungan `OWNER_PASSWORD_HASH` (scrypt), timing-safe compare, rate limit login yang benar-benar menghentikan request, CORS via `ALLOWED_ORIGIN`, header keamanan, dan validasi input.
+- **Perbaikan bug** di `dashboard.js`: elemen `btn-release` yang tidak ada tidak lagi menyebabkan error, sehingga handler Enter dan auto-check `?license=` berjalan normal.
 - **Pembersihan kode**: menghapus `console.log` debug, emoji pada label/status, dan event listener logout ganda di `admin.js`.
-- **Perbaikan kecil UI**: label form, atribut aksesibilitas, status dengan indikator titik monokrom, dan tampilan responsif.
-- **ID elemen, endpoint, payload, dan alur license tidak berubah** agar kompatibel dengan pengguna lama.
+- **ID elemen, endpoint, payload lama, dan alur license tidak berubah** agar kompatibel dengan pengguna lama.
 
 ---
 
 ## Saran Penambahan (Belum Diimplementasikan)
 
-Ide pengembangan lanjutan agar sistem tetap aman dan mudah dikelola:
-
-1. **Keamanan**
-   - Simpan hash password owner (bcrypt/argon2) alih-alih plaintext di env.
-   - Rotasi `JWT_SECRET` berkala dan dukung revoke token.
-   - Batasi `Access-Control-Allow-Origin` ke domain sendiri (saat ini `*`).
-   - Rate limit juga untuk endpoint `info`, `activate`, dan `release`.
-   - Tambahkan audit log aktivitas admin (siapa, kapan, aksi apa).
+1. **Keamanan lanjutan**
+   - Rotasi `JWT_SECRET` berkala dan dukung revoke token (mis. daftar `jti`).
+   - Rate limit terdistribusi (Redis/Upstash) agar konsisten lintas instance serverless.
+   - Rate limit untuk endpoint publik (`info`, `activate`, `release`).
+   - Audit log aktivitas admin (siapa, kapan, aksi apa).
+   - 2FA untuk owner panel.
 2. **Manajemen License**
-   - Masa berlaku / expiry date dan perpanjangan otomatis.
-   - Paket/plan (trial, basic, pro) dengan batas jumlah produk/device.
-   - Generate license massal (bulk) dan format prefix kustom.
-   - Pencarian, filter status, dan pagination pada daftar license.
-   - Tombol salin license key dan export daftar ke CSV/JSON.
+   - Perpanjangan otomatis / perpanjang massal berdasarkan plan.
+   - Batas device per produk (saat ini satu device per produk).
+   - Pencarian, filter status/plan, dan pagination pada daftar license.
+   - Export daftar ke CSV/JSON dan impor license.
+   - Prefix & format key kustom yang lebih fleksibel.
 3. **UX & Operasional**
-   - Konfirmasi modal kustom sebagai pengganti `confirm()` bawaan browser.
-   - Indikator loading / disabled pada tombol saat request berjalan.
+   - Modal konfirmasi kustom sebagai pengganti `confirm()` bawaan browser.
+   - Indikator loading/disabled pada tombol saat request berjalan.
    - Halaman 404 dan health-check endpoint (`/api/health`).
-   - Notifikasi email/webhook saat license diaktivasi atau dilepas.
-   - Dukungan multi-bahasa (ID/EN) dan aksesibilitas (ARIA, fokus keyboard).
+   - Notifikasi email/webhook saat license diaktivasi, dilepas, atau hampir expired.
+   - Dukungan multi-bahasa (ID/EN) dan peningkatan aksesibilitas (ARIA, fokus keyboard).
 4. **Kualitas Kode**
    - Pindahkan `API_BASE` ke konfigurasi (mis. `config.js`) agar tidak hardcoded.
    - Tambahkan unit/integration test untuk handler API.
-   - Validasi input yang lebih ketat (format license key, email).
    - Migrasi bertahap ke TypeScript untuk keamanan tipe.
 
 ---

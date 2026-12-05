@@ -41,6 +41,7 @@ function showAdminPanel() {
   $("admin-header").style.display = "flex";
   $("login-card").style.display = "none";
   $("admin-card").style.display = "block";
+  $("bulk-card").style.display = "block";
   $("list-card").style.display = "block";
 }
 
@@ -49,6 +50,7 @@ function showLoginPanel() {
   $("admin-header").style.display = "none";
   $("login-card").style.display = "block";
   $("admin-card").style.display = "none";
+  $("bulk-card").style.display = "none";
   $("list-card").style.display = "none";
 }
 
@@ -92,6 +94,31 @@ async function tryLogin() {
   }
 }
 
+function toLocalInput(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("id-ID");
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[ch]));
+}
+
 function renderLicenses(items) {
   const tbody = $("tbl-body");
   tbody.innerHTML = "";
@@ -105,22 +132,22 @@ function renderLicenses(items) {
     if (it.products) {
       if (it.products.digiflazz?.deviceId) {
         const digiflazz = it.products.digiflazz;
-        deviceInfo.push(`Digiflazz: ${digiflazz.deviceName || ""}<br><span class="small">${digiflazz.deviceId}</span>`);
+        deviceInfo.push(`Digiflazz: ${escapeHtml(digiflazz.deviceName || "")}<br><span class="small">${escapeHtml(digiflazz.deviceId)}</span>`);
       }
 
       if (it.products.whatsapp?.deviceId) {
         const whatsapp = it.products.whatsapp;
-        deviceInfo.push(`WhatsApp: ${whatsapp.deviceName || ""}<br><span class="small">${whatsapp.deviceId}</span>`);
+        deviceInfo.push(`WhatsApp: ${escapeHtml(whatsapp.deviceName || "")}<br><span class="small">${escapeHtml(whatsapp.deviceId)}</span>`);
       }
 
       if (it.products.telegram?.deviceId) {
         const telegram = it.products.telegram;
-        deviceInfo.push(`Telegram: ${telegram.deviceName || ""}<br><span class="small">${telegram.deviceId}</span>`);
+        deviceInfo.push(`Telegram: ${escapeHtml(telegram.deviceName || "")}<br><span class="small">${escapeHtml(telegram.deviceId)}</span>`);
       }
     }
 
     if (deviceInfo.length === 0 && it.deviceId) {
-      deviceInfo.push(`Digiflazz: ${it.deviceName || ""}<br><span class="small">${it.deviceId}</span>`);
+      deviceInfo.push(`Digiflazz: ${escapeHtml(it.deviceName || "")}<br><span class="small">${escapeHtml(it.deviceId)}</span>`);
     }
 
     const deviceDisplay = deviceInfo.length > 0
@@ -130,10 +157,22 @@ function renderLicenses(items) {
     const firstActivated = it.firstActivated || (it.products?.digiflazz?.firstActivated);
     const lastCheckin = it.lastCheckin || (it.products?.digiflazz?.lastCheckin);
 
+    const planBadge = it.plan
+      ? `<span class="plan-badge">${escapeHtml(it.plan)}</span>`
+      : `<span class="plan-badge none">no plan</span>`;
+
+    let expiryText = "Tanpa expiry";
+    if (it.expiresAt) {
+      expiryText = it.expired ? "Expired" : `s/d ${formatDate(it.expiresAt)}`;
+    }
+
+    const statusClass = it.status === "active" ? "status-active" : it.status === "unused" ? "status-unused" : "status-other";
+
     tr.innerHTML = `
-      <td>${it.licenseKey}</td>
-      <td>${it.ownerEmail || "-"}</td>
-      <td class="${it.status === "active" ? "status-active" : it.status === "unused" ? "status-unused" : "status-other"}">${it.status}</td>
+      <td>${escapeHtml(it.licenseKey)}</td>
+      <td>${escapeHtml(it.ownerEmail || "-")}</td>
+      <td class="${statusClass}">${escapeHtml(it.status)}</td>
+      <td>${planBadge}<br><span class="small">${expiryText}</span></td>
       <td>${deviceDisplay}</td>
       <td>
         <span class="small">Aktif: ${firstActivated ? new Date(firstActivated).toLocaleString("id-ID") : "-"}</span><br>
@@ -145,6 +184,8 @@ function renderLicenses(items) {
       $("f-licenseKey").value = it.licenseKey;
       $("f-ownerEmail").value = it.ownerEmail || "";
       $("f-status").value = it.status || "unused";
+      $("f-plan").value = it.plan || "";
+      $("f-expiry").value = toLocalInput(it.expiresAt);
       $("admin-msg").textContent = "License dimuat ke form. Edit lalu klik Simpan / Update.";
     });
 
@@ -186,6 +227,9 @@ async function saveLicense() {
   const licenseKey = $("f-licenseKey").value.trim();
   const ownerEmail = $("f-ownerEmail").value.trim();
   const status = $("f-status").value;
+  const plan = $("f-plan").value;
+  const expiryValue = $("f-expiry").value;
+  const expiresAt = expiryValue ? new Date(expiryValue).toISOString() : null;
 
   if (!licenseKey) {
     $("admin-msg").textContent = "License key wajib diisi.";
@@ -197,7 +241,7 @@ async function saveLicense() {
   try {
     const { status: st, data } = await apiFetch("/api/admin/license-save", {
       method: "POST",
-      body: { licenseKey, ownerEmail, status }
+      body: { licenseKey, ownerEmail, status, plan, expiresAt }
     });
 
     if (!data.ok || st !== 200) {
@@ -238,6 +282,8 @@ async function deleteLicense() {
     $("f-licenseKey").value = "";
     $("f-ownerEmail").value = "";
     $("f-status").value = "unused";
+    $("f-plan").value = "";
+    $("f-expiry").value = "";
     loadLicenses();
   } catch (error) {
     $("admin-msg").textContent = "Error deleting license: " + error.message;
@@ -248,7 +294,69 @@ function clearForm() {
   $("f-licenseKey").value = "";
   $("f-ownerEmail").value = "";
   $("f-status").value = "unused";
+  $("f-plan").value = "";
+  $("f-expiry").value = "";
   $("admin-msg").textContent = "Form dibersihkan.";
+}
+
+let lastBulkKeys = [];
+
+function renderBulkKeys(keys) {
+  lastBulkKeys = keys || [];
+  const box = $("bulk-keys");
+  const result = $("bulk-result");
+  box.innerHTML = "";
+  lastBulkKeys.forEach(k => {
+    const span = document.createElement("span");
+    span.textContent = k;
+    box.appendChild(span);
+  });
+  result.style.display = lastBulkKeys.length ? "block" : "none";
+}
+
+async function bulkGenerate() {
+  const count = parseInt($("f-bulk-count").value, 10) || 0;
+  const prefix = $("f-bulk-prefix").value.trim() || "GEEKZ";
+  const plan = $("f-bulk-plan").value;
+  const durationDays = parseInt($("f-bulk-days").value, 10) || 0;
+  const ownerEmail = $("f-bulk-email").value.trim();
+
+  if (count < 1 || count > 500) {
+    $("bulk-msg").textContent = "Jumlah harus antara 1 sampai 500.";
+    return;
+  }
+
+  $("bulk-msg").textContent = "Membuat license...";
+
+  try {
+    const { status: st, data } = await apiFetch("/api/admin/license-bulk-generate", {
+      method: "POST",
+      body: { count, prefix, plan, durationDays, ownerEmail }
+    });
+
+    if (!data.ok || st !== 200) {
+      $("bulk-msg").textContent = "Gagal generate: " + (data.message || "Unknown error");
+      return;
+    }
+
+    $("bulk-msg").textContent = `Berhasil membuat ${data.keys.length} license.`;
+    renderBulkKeys(data.keys);
+    loadLicenses();
+  } catch (error) {
+    $("bulk-msg").textContent = "Error: " + error.message;
+  }
+}
+
+async function copyBulkKeys() {
+  if (!lastBulkKeys.length) return;
+  const text = lastBulkKeys.join("\n");
+
+  try {
+    await navigator.clipboard.writeText(text);
+    $("bulk-msg").textContent = "Semua license disalin ke clipboard.";
+  } catch (error) {
+    $("bulk-msg").textContent = "Gagal menyalin. Salin manual dari daftar.";
+  }
 }
 
 function initEventListeners() {
@@ -257,6 +365,8 @@ function initEventListeners() {
   const btnSave = $("btn-save");
   const btnDelete = $("btn-delete");
   const btnClear = $("btn-clear");
+  const btnBulkGenerate = $("btn-bulk-generate");
+  const btnBulkCopy = $("btn-bulk-copy");
   const adminPass = $("admin-pass");
 
   if (btnLogin) btnLogin.addEventListener("click", tryLogin);
@@ -271,6 +381,8 @@ function initEventListeners() {
   if (btnSave) btnSave.addEventListener("click", saveLicense);
   if (btnDelete) btnDelete.addEventListener("click", deleteLicense);
   if (btnClear) btnClear.addEventListener("click", clearForm);
+  if (btnBulkGenerate) btnBulkGenerate.addEventListener("click", bulkGenerate);
+  if (btnBulkCopy) btnBulkCopy.addEventListener("click", copyBulkKeys);
 }
 
 function checkAuthStatus() {
